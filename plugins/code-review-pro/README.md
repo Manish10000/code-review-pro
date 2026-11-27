@@ -12,7 +12,7 @@ never changes code. For each PR it posts one review on GitHub containing:
 
 It provides the `/pr-review-pro` command and the `pr-code-review` skill. The review structure (a
 Standards axis and a Spec axis, plus a Fowler code-smell baseline) is adapted from the `code-review`
-skill in [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, see `LICENSE.mattpocock`).
+skill in [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, see `THIRD_PARTY_NOTICES.md`).
 
 ## Install
 
@@ -74,4 +74,4 @@ Markdown only, no scripts:
 
 ## License
 
-MIT. See `LICENSE`. Portions adapted from mattpocock/skills, see `LICENSE.mattpocock`.
+MIT. See `LICENSE`. Portions adapted from mattpocock/skills, see `THIRD_PARTY_NOTICES.md`.
