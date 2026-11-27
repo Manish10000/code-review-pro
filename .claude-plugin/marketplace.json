@@ -1,0 +1,17 @@
+{
+  "name": "manish10000-plugins",
+  "description": "Claude Code plugins by Manish10000",
+  "owner": {
+    "name": "Manish10000",
+    "url": "https://github.com/Manish10000"
+  },
+  "plugins": [
+    {
+      "name": "code-review-pro",
+      "source": "./plugins/code-review-pro",
+      "description": "Reviewer-only GitHub PR review: inline line comments plus an overall Request changes review with a findings table and a 14-point dev-standards checklist.",
+      "category": "code-review",
+      "tags": ["code-review", "pull-request", "github"]
+    }
+  ]
+}
