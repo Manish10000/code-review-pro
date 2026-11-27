@@ -72,6 +72,11 @@ Markdown only, no scripts:
 - `skills/pr-code-review/references/checklist.md`: the 14 checks and how to decide Yes / No / NA
 - `skills/pr-code-review/references/smells.md`: Fowler code-smell baseline
 
+## Privacy
+
+See the [Privacy Policy](PRIVACY.md). In short: no server, no telemetry, no tokens read; it talks
+only to GitHub through your own `gh` sign-in.
+
 ## License
 
 MIT. See `LICENSE`. Portions adapted from mattpocock/skills, see `THIRD_PARTY_NOTICES.md`.

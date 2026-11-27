@@ -2,13 +2,20 @@
   "name": "code-review-pro",
   "displayName": "Code Review Pro",
   "description": "Review GitHub pull requests as a reviewer only: post line comments plus an overall Request changes review with a findings table and a 14-point dev-standards checklist. Never changes code.",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "author": {
     "name": "Manish10000",
     "url": "https://github.com/Manish10000"
   },
   "homepage": "https://github.com/Manish10000/code-review-pro",
   "repository": "https://github.com/Manish10000/code-review-pro",
+  "privacyPolicyUrl": "https://github.com/Manish10000/code-review-pro/blob/main/plugins/code-review-pro/PRIVACY.md",
+  "supportUrl": "https://github.com/Manish10000/code-review-pro/issues",
   "license": "MIT",
-  "keywords": ["code-review", "pull-request", "github", "review"]
+  "keywords": [
+    "code-review",
+    "pull-request",
+    "github",
+    "review"
+  ]
 }
