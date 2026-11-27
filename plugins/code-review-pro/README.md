@@ -42,37 +42,35 @@ You can also just say "Review https://github.com/OWNER/REPO/pull/123" and the sk
 
 ## Requirements
 
-- Python 3 (standard library only).
-- To post: a signed-in GitHub CLI (`gh auth login`) or a `GH_TOKEN` / `GITHUB_TOKEN` environment
-  variable (a fine-grained token with *Pull requests: Read and write*). Without a token, public PRs can
-  still be read; the review is saved locally and shown in chat but not posted.
+- The [GitHub CLI](https://cli.github.com/), signed in with `gh auth login`. Claude asks your
+  permission before it runs `gh` commands. Without a signed-in `gh`, the review is shown in chat but
+  not posted.
 - GitHub does not allow Request changes on your own PR, so on your own PRs the review is posted as a
   comment instead.
 
 ## What it accesses (data and network)
 
-- **Credentials:** reads `GH_TOKEN` or `GITHUB_TOKEN`, or runs `gh auth token`, to get your GitHub
-  token. For GitHub Enterprise hosts it uses `GH_ENTERPRISE_TOKEN` or `gh auth token --hostname <host>`.
-  A token is only sent to the GitHub host it belongs to.
-- **Network:** talks only to the GitHub REST API of the host in the PR URL (`api.github.com`, or
-  `https://<host>/api/v3` for GitHub Enterprise). It reads the PR, its files, commits, and a few
-  standards documents (`CONTRIBUTING.md`, `CLAUDE.md`, `AGENTS.md`, style guides) from the repository.
-  It sends nothing anywhere else and collects no telemetry.
-- **Writes to GitHub:** exactly one pull request review per PR (line comments plus the summary), posted
-  **without asking for confirmation** when you run `/pr-review-pro`. It never commits, pushes, merges,
-  checks out branches, or edits the PR.
-- **Local files:** writes working files under `/tmp/pr-review/<repo>-<number>/` (PR metadata,
-  annotated diff, the review JSON). It does not modify your repository.
+- **Credentials:** none. The plugin never reads, stores or asks for a token. All GitHub access goes
+  through your own `gh` CLI and its existing sign-in.
+- **Network:** only GitHub, through `gh` (`gh pr view` and `gh api`). It reads the PR, its changed
+  files and commits, full files at the PR head when needed, and a few standards documents from the
+  repository (such as `CONTRIBUTING.md` or a style guide). It sends nothing anywhere else and collects
+  no telemetry.
+- **Writes to GitHub:** exactly one pull request review per PR (line comments plus the summary),
+  posted **without asking for confirmation** when you run `/pr-review-pro`. It never commits, pushes,
+  merges, checks out branches, or edits the PR.
+- **Local files:** may save working files (the review JSON) under `/tmp/pr-review/<repo>-<number>/`.
+  It does not modify your repository.
 
 ## Layout
 
+Markdown only, no scripts:
+
 - `.claude-plugin/plugin.json`: plugin manifest
 - `commands/pr-review-pro.md`: the `/pr-review-pro <PR_URL>` command
-- `skills/pr-code-review/SKILL.md`: workflow and review format
+- `skills/pr-code-review/SKILL.md`: workflow, `gh` commands and review format
 - `skills/pr-code-review/references/checklist.md`: the 14 checks and how to decide Yes / No / NA
 - `skills/pr-code-review/references/smells.md`: Fowler code-smell baseline
-- `skills/pr-code-review/scripts/`: `fetch_pr.py` (PR data and line-numbered diff), `post_review.py`
-  (checks comment anchors, posts the review), `ghapi.py` (small GitHub REST helper)
 
 ## License
 

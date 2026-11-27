@@ -18,16 +18,15 @@ workflow and always posts.
 push, check out the PR branch, merge, or edit the PR. The only thing this skill sends to GitHub is one
 review per PR.
 
-`scripts/` below is relative to this skill's own folder (the folder containing this SKILL.md). When
-running inside a plugin, use the full path, e.g.
-`python3 ${CLAUDE_PLUGIN_ROOT}/skills/pr-code-review/scripts/fetch_pr.py`.
+Everything talks to GitHub through the GitHub CLI (`gh`), which uses its own sign-in. Never read,
+print or ask for a token; if `gh` is not signed in, tell the user to run `gh auth login`.
 
 ## Inputs
 
 - One or more PR URLs (`https://github.com/<owner>/<repo>/pull/<n>`). If none were given, ask.
 - Optional: "dry run" / "don't post" means write the review but do not send it.
-- Auth: `GH_TOKEN` or `GITHUB_TOKEN`, or a logged-in `gh`. Without a token, reading public PRs still
-  works but posting does not; see step 7.
+- Auth: a signed-in `gh` (`gh auth status` shows it). For GitHub Enterprise URLs, add
+  `--hostname <host>` to every `gh api` call. If `gh` is missing or not signed in, say so and stop.
 
 Review each PR separately and post one review per PR. For several PRs, do them one at a time and
 finish with a short summary table (PR, verdict, blocking count).
@@ -36,24 +35,42 @@ finish with a short summary table (PR, verdict, blocking count).
 
 ### 1. Fetch
 
+Parse the URL into `<owner>`, `<repo>`, `<n>` (and `<host>` when it is not github.com). Use the working
+folder `/tmp/pr-review/<repo>-<n>/` for any files you save.
+
 ```bash
-python scripts/fetch_pr.py <PR_URL>            # writes /tmp/pr-review/<repo>-<n>/
+gh pr view <PR_URL> --json number,title,body,author,state,isDraft,baseRefName,headRefName,baseRefOid,headRefOid,changedFiles,additions,deletions,commits,files
+gh api --paginate "repos/<owner>/<repo>/pulls/<n>/files?per_page=100"
 ```
 
-Read `meta.json` (title, description, commit messages, head sha), `diff.annotated.txt` (every changed
-line with its new-file line number, which is what inline comments anchor to), and `standards/*`
-(the repo's own rules, if any). The script reports files it skipped as noise and files whose patch
-the API did not return.
+The first gives the title, description, commit messages and `headRefOid` (the head sha to review and
+to pin comments to). The second gives each file's `filename`, `status` and `patch` (its unified diff).
 
-Stop and tell the user if the PR is closed/merged, or if the API returned fewer files than the PR
-changed (the review would be partial).
+Skip files that are noise: lockfiles (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`,
+`poetry.lock`, `go.sum`, `Cargo.lock`, `uv.lock`, `*.lock`), minified or source-map files, images,
+fonts, PDFs, snapshots, and anything under `vendor/` or `node_modules/`. Note which you skipped.
+
+Look for the repo's own standards at the base sha: `CONTRIBUTING.md`, `STYLEGUIDE.md`,
+`CODING_STANDARDS.md`, `AGENTS.md`, `CLAUDE.md`, the same names under `docs/` and `.github/`, and
+`.github/pull_request_template.md`. Read one with:
+
+```bash
+gh api "repos/<owner>/<repo>/contents/<path>?ref=<baseRefOid>" -H "Accept: application/vnd.github.raw"
+```
+
+A 404 means the file does not exist; move on.
+
+Stop and tell the user if the PR is closed/merged, or if the files list has fewer entries than
+`changedFiles` (the review would be partial). A file with no `patch` is binary, a pure rename, or
+too large for the API: read it in full (step 2) if it matters.
 
 ### 2. Build context before judging
 
 - Read the repo standards in `standards/`. They override every default in this skill.
-- For each in-scope file, read enough surrounding code to judge the change: use
-  `python scripts/fetch_pr.py <PR_URL> --cat <path>` for the full file at the PR head. Line 1 matters
-  for the header check and the diff may not show it.
+- For each in-scope file, read enough surrounding code to judge the change. Get the full file at the
+  PR head with
+  `gh api "repos/<owner>/<repo>/contents/<path>?ref=<headRefOid>" -H "Accept: application/vnd.github.raw"`.
+  Line 1 matters for the header check and the diff may not show it.
 - Find the spec: issues referenced in the PR body or commit messages (`Closes #12`), fetched with the
   API; otherwise the PR description. If there is no spec, say "no spec available" and skip the Spec
   axis rather than inventing requirements.
@@ -101,9 +118,14 @@ One comment per issue, anchored to the exact line in the new file. Every comment
   ("possible Feature Envy"), or the spec line it comes from.
 - never repeats a secret's value. Say where it is and that it must be rotated.
 
-Anchoring: use the number from the left column of `diff.annotated.txt`, `"side": "RIGHT"`. Use
-`start_line` + `line` for a range. Removed lines cannot be commented by new-line number; comment on
-the nearest surviving line instead. Praise only when it teaches something non-obvious; one short
+Anchoring: comments use the line number in the **new** file, with `"side": "RIGHT"`. Work it out
+from the file's `patch`: each hunk header `@@ -a,b +c,d @@` says the next new-file line is `c`; every
+line starting with `+` or a space (context) takes the current number and adds one; lines starting
+with `-` do not count. Only `+` and context lines inside a hunk can take a comment, and GitHub rejects
+the **whole review** if any comment points elsewhere. Before posting, re-check every comment against
+this rule; move any that do not fit into the review body under "Findings not attached inline". Use
+`start_line` + `line` (both inside the same hunk, `start_line` < `line`) for a range. Removed lines
+cannot be commented by new-line number; comment on the nearest surviving line instead. Praise only when it teaches something non-obvious; one short
 line in the summary is enough.
 
 ### 5. Fill the checklist
@@ -139,15 +161,15 @@ Replace the placeholders with one answer per row. Evidence is one short line.
 - **Always REQUEST_CHANGES**, posted directly on GitHub. This is the plugin's rule for every review,
   whatever the findings. If there are no findings, still request changes and say in the summary
   that the author should confirm the checklist and re-request review.
-- Never use **COMMENT** or **APPROVE** by choice. The only exception is when the token's user authored
-  the PR: GitHub forbids Request changes there, and `post_review.py` posts it as a comment instead.
+- Never use **COMMENT** or **APPROVE** by choice. The only exception is when the signed-in user
+  authored the PR: GitHub forbids Request changes there, so post it as `COMMENT` instead (step 7).
 
 Write `/tmp/pr-review/<repo>-<n>/review.json`:
 
 ```json
 {
   "event": "REQUEST_CHANGES",
-  "commit_id": "<head_sha from meta.json>",
+  "commit_id": "<headRefOid>",
   "body": "## Review summary\n<2-4 sentences: verdict and the biggest issues>\n\n**Standards:** N findings, worst: ...\n**Spec:** N findings, worst: ... (or 'no spec available')\n**Outside this PR:** ...\n\n### Findings\n| # | Severity | File:Line | Issue | Suggested fix |\n| ... table ...\n\n### Dev-standards checklist\n| # | ... table ...",
   "comments": [
     {"path": "src/orders.py", "line": 42, "side": "RIGHT", "body": "[blocking] ..."}
@@ -176,24 +198,27 @@ Order the rows blocking first, then suggestion, then nit. If there are no findin
 
 ### 7. Post
 
+Skip this step for a dry run. Keep the body under 65,000 characters (GitHub's limit is 65,536).
+
 ```bash
-python scripts/post_review.py --pr <PR_URL> --review /tmp/pr-review/<repo>-<n>/review.json
+gh api --method POST "repos/<owner>/<repo>/pulls/<n>/reviews" --input /tmp/pr-review/<repo>-<n>/review.json
 ```
 
-The script checks that each comment's line is inside the diff (GitHub rejects the whole review
-otherwise) and moves any that do not anchor into the review body. If the token's user authored the PR,
-GitHub forbids Request changes and the script posts it as a plain comment review; tell the user.
+- Success returns JSON with `html_url`: that is the review link.
+- HTTP 422 mentioning your **own pull request**: change `event` to `COMMENT` and post again. Tell
+  the user.
+- HTTP 422 about a line that could not be resolved: one comment is outside the diff. Move it into
+  the body under "Findings not attached inline", and post again.
+- Not signed in, or no permission to review: do not post. Show the user the review in chat (summary,
+  comments grouped by file, the tables) and tell them to run `gh auth login` and ask again.
 
-If there is no token, the script saves `review.payload.json` and exits with code 2 without posting.
-Then show the user the review in chat (summary, comments grouped by file, the table) and tell them
-exactly how to post it: set `GH_TOKEN` (needs `pull_requests: write`) and re-run the command above.
-Never claim a review was posted unless the script printed `POSTED`.
+Never claim a review was posted unless the API returned an `html_url`.
 
 ### 8. Report back
 
 Keep it short: verdict, counts (blocking / suggestion / nit), the findings table, the checklist
 table, and the review link. Mention anything that limited the review (partial file list, no spec, comments that could not
-be anchored, PR authored by the token's user).
+be anchored, PR authored by the signed-in user).
 
 ## Principles
 

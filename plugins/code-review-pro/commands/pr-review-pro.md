@@ -1,7 +1,7 @@
 ---
 description: (Code Review Pro) Thoroughly review a GitHub PR as a reviewer only. Posts line comments plus an overall Request changes review with a findings table and the dev-standards checklist. Never changes code.
 argument-hint: <github-pr-url>
-allowed-tools: Bash(python3:*), Read, Grep, Glob, Write
+allowed-tools: Read, Grep, Glob
 ---
 
 Review this pull request: $ARGUMENTS
@@ -18,15 +18,10 @@ Review this pull request: $ARGUMENTS
 
 ## Steps
 
-Follow the `pr-code-review` skill in this plugin exactly:
-`${CLAUDE_PLUGIN_ROOT}/skills/pr-code-review/SKILL.md` (read it first, plus its `references/`).
-Run its scripts by full path, with working files in the default `/tmp/pr-review/` folder:
-
-```bash
-python3 ${CLAUDE_PLUGIN_ROOT}/skills/pr-code-review/scripts/fetch_pr.py <PR_URL>
-python3 ${CLAUDE_PLUGIN_ROOT}/skills/pr-code-review/scripts/fetch_pr.py <PR_URL> --cat <path>
-python3 ${CLAUDE_PLUGIN_ROOT}/skills/pr-code-review/scripts/post_review.py --pr <PR_URL> --review /tmp/pr-review/<repo>-<n>/review.json
-```
+Follow the `pr-code-review` skill in this plugin exactly (read its `SKILL.md` first, plus its
+`references/`). It uses the GitHub CLI (`gh`) to read the PR and to post the review, with working
+files in `/tmp/pr-review/<repo>-<n>/`. If `gh` is not installed or not signed in, tell the user to
+install it and run `gh auth login`, and stop.
 
 The posted review must contain **both**:
 1. **Line comments** on the exact diff lines, each tagged `[blocking]`, `[suggestion]` or `[nit]`,
@@ -36,8 +31,8 @@ The posted review must contain **both**:
 
 Event: **always REQUEST_CHANGES**, posted directly on the PR on GitHub, whatever the findings. Never
 COMMENT or APPROVE. The only exception: when the signed-in user authored the PR, GitHub refuses
-Request changes and the script falls back to a comment; tell the user when that happens.
+Request changes, so post it as a comment instead; tell the user when that happens.
 
-Finish by telling the user the verdict, counts (blocking / suggestion / nit), the review link the
-script printed after `POSTED`, and the findings table. Never say it was posted unless the script printed
-`POSTED`. Do not offer to fix the code.
+Finish by telling the user the verdict, counts (blocking / suggestion / nit), the review link (the
+`html_url` GitHub returned), and the findings table. Never say it was posted unless GitHub returned an
+`html_url`. Do not offer to fix the code.
